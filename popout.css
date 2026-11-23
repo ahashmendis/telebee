@@ -1,0 +1,126 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; overflow: hidden; background: #05070f; }
+body { font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #f1f5f9; }
+
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #05070f; }
+.stage > video { width: 100%; height: 100%; object-fit: cover; }
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px;
+  background: radial-gradient(circle at 50% 40%, #16213d, #070b16);
+  text-align: center;
+}
+.placeholder p { margin: 0; color: #8b98b5; }
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #1a2543;
+  color: #facc15;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.nametag, .badge {
+  position: absolute;
+  left: 6px;
+  max-width: 45%;
+  overflow: hidden;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #000b;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nametag { top: 6px; }
+.badge { top: 28px; color: #fca5a5; }
+
+.self {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26%;
+  min-width: 56px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  background: #1a2543;
+  box-shadow: 0 2px 10px #0009;
+}
+.self video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.selfoff { position: absolute; inset: 0; display: grid; place-items: center; background: #1a2543; color: #8b98b5; font-size: 10px; font-weight: 700; }
+.self.live .selfoff { display: none; }
+
+.bar {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #000a;
+  backdrop-filter: blur(6px);
+  transform: translateX(-50%);
+}
+.ctl {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #1a2543;
+  color: inherit;
+  cursor: pointer;
+}
+.ctl:hover { background: #2a3a66; }
+.ctl:focus-visible { outline: 2px solid #facc15; outline-offset: 1px; }
+.ctl[aria-pressed="true"] { background: #f1f5f9; color: #0a0e1a; }
+.ctl[aria-pressed="false"] .on, .ctl[aria-pressed="true"] .off { display: none; }
+.ctl.muted-off, .ctl.denied { background: #5b1a1f; color: #fca5a5; }
+#pinBtn[aria-pressed="false"], #dockBtn { background: #1a2543; color: inherit; }
+#pinBtn[aria-pressed="true"] { background: #facc15; color: #1a1500; }
+
+.notice {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 12px;
+  background: #05070fe6;
+  color: #cbd5e1;
+  text-align: center;
+}
+
+/* Inside the always-on-top Picture-in-Picture window */
+body.pip .stage { position: fixed; inset: 0; }
+
+/* The stage is in the Picture-in-Picture window; tell the user where it went. */
+body[data-pip="on"]::before {
+  content: "Playing in the always-on-top window. Close it to bring the video back here.";
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 14px;
+  color: #8b98b5;
+  text-align: center;
+}

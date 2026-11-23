@@ -229,13 +229,13 @@ button.chip:hover { color: var(--text); background: var(--surface-2); }
 .self.live .selfoff { display: none; }
 
 /* Controls */
-.controls { flex: none; display: flex; justify-content: center; gap: 10px; }
+.controls { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .ctl {
   position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border: 0;
   border-radius: 50%;
   background: var(--surface-2);

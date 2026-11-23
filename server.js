@@ -114,6 +114,7 @@ function handleJoin(socket, message) {
     previous.replaced = true;
     previous.room = null;
     room.peers.delete(peerId);
+    send(previous, { type: "replaced" });
     previous.close(1000, "replaced");
   }
 

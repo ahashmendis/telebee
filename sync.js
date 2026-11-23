@@ -15,7 +15,7 @@ function isHttpUrl(value) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-export function createSync({ send, isHost, onStatus }) {
+export function createSync({ send, isHost, onStatus, windowId }) {
   let applying = false;
   let applyTimer = null;
   let navigating = false;
@@ -24,8 +24,16 @@ export function createSync({ send, isHost, onStatus }) {
   let statusTimer = null;
 
   async function getActiveTab() {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    return tab;
+    // The pop-out lives in its own window, so target the browser window that
+    // holds the video rather than "the current window".
+    try {
+      const [tab] = await chrome.tabs.query(
+        windowId ? { active: true, windowId } : { active: true, currentWindow: true }
+      );
+      return tab;
+    } catch {
+      return undefined;
+    }
   }
 
   async function getPlayback() {
