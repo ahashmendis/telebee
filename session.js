@@ -9,7 +9,7 @@
 import { createCall } from "./call.js";
 import { createSync } from "./sync.js";
 
-export function createSession({ peerId, windowId }) {
+export function createSession({ peerId, adapter }) {
   const state = {
     peerId,
     roomCode: "",
@@ -60,7 +60,7 @@ export function createSession({ peerId, windowId }) {
   const sync = createSync({
     send,
     isHost,
-    windowId,
+    adapter,
     onStatus: syncState => {
       state.syncState = syncState;
       emit("sync");
@@ -368,9 +368,9 @@ export function createSession({ peerId, windowId }) {
     emit("sync");
   }
 
-  chrome.runtime.onMessage.addListener(message => {
-    if (message.type === "PLAYBACK_ERROR") emit("system", `Playback: ${message.error}`);
-    if (message.type === "PLAYBACK_STATE") sync.handleLocalPlayback(message.state);
+  sync.subscribe({
+    onState: playback => sync.handleLocalPlayback(playback),
+    onError: error => emit("system", `Playback: ${error}`)
   });
   navigator.mediaDevices?.addEventListener("devicechange", () => emit("devices"));
 

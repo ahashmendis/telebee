@@ -1,4 +1,5 @@
 import { createSession } from "./session.js";
+import { createChromeAdapter } from "./sync.js";
 import { stageEls, renderStage } from "./stage.js";
 
 // The popout keeps the video in this shape. 16:9 by default; change both numbers
@@ -96,7 +97,10 @@ async function main() {
   await fitWindow(win.id, { first: true });
   keepAspect(win.id);
 
-  const session = createSession({ peerId: popout.peerId, windowId: popout.windowId });
+  const session = createSession({
+    peerId: popout.peerId,
+    adapter: createChromeAdapter(popout.windowId)
+  });
   const render = () => renderStage(session.state, els, { compact: true });
 
   session.on((type, data) => {

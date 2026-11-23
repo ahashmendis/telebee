@@ -300,3 +300,42 @@ body.chat-hidden .chat { display: none; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Overlay mode (embedded in a page, e.g. Orion on iPad) ---------- */
+body.overlay { min-width: 0; }
+body.overlay input, body.overlay select { font-size: 16px; } /* stops iOS zooming on focus */
+body.overlay .room { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+
+/* Mini player: just the video with a slim control bar on top of it. */
+body.mini header,
+body.mini .settings,
+body.mini .roombar,
+body.mini .syncline,
+body.mini .chat,
+body.mini #syncBtn,
+body.mini #chatToggle,
+body.mini #leaveBtn { display: none !important; }
+body.mini .room { position: relative; gap: 0; padding: 0; }
+body.mini .stage {
+  flex: 1;
+  width: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+body.mini .controls {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  z-index: 3;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #000a;
+  transform: translateX(-50%);
+}
+body.mini .ctl { width: 30px; height: 30px; }
+body.mini .ctl svg { width: 15px; height: 15px; }
+body.mini .self { top: 6px; right: 6px; bottom: auto; width: 26%; min-width: 56px; aspect-ratio: 16 / 9; }

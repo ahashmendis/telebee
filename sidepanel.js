@@ -1,4 +1,6 @@
 import { createSession } from "./session.js";
+import { createChromeAdapter } from "./sync.js";
+import { createBridge, createBridgeAdapter } from "./bridge.js";
 import { stageEls, renderStage } from "./stage.js";
 
 const $ = selector => document.querySelector(selector);
@@ -11,28 +13,47 @@ function safeSet(key, value) {
   try { localStorage.setItem(key, value); } catch {}
 }
 
-/* ---------- Start-up: are we coming back from a pop-out? ---------- */
+/* ---------- Start-up ---------- */
 
-const currentWindow = await chrome.windows.getCurrent();
-const stored = (await chrome.storage.session.get("popout")).popout;
-let resume = null; // pop-out handed the call back to us
+// Two ways to run this page:
+//  - side panel (desktop Chrome): chrome.tabs drives the page, and it can pop out;
+//  - overlay (?mode=overlay, iPad): embedded in the page by overlay.js, which
+//    reaches the page for us and lets us shrink to a mini player.
+const overlayMode = new URLSearchParams(location.search).get("mode") === "overlay";
+document.body.classList.toggle("overlay", overlayMode);
+
+const RESUME_MAX_AGE_MS = 30_000;
+let currentWindow = null;
+let bridge = null;
+let adapter;
+let resume = null; // pop-out (or a page reload) handed the call back to us
 let popped = null; // call is currently running in the pop-out
 
-if (stored) {
-  if (stored.redock) {
-    resume = stored;
-    await chrome.storage.session.remove("popout");
-  } else {
-    const alive = stored.popoutWindowId
-      ? await chrome.windows.get(stored.popoutWindowId).then(() => true, () => false)
-      : true; // the pop-out is still starting up
-    if (alive) popped = stored;
-    else await chrome.storage.session.remove("popout");
+if (overlayMode) {
+  bridge = createBridge();
+  adapter = createBridgeAdapter(bridge);
+  const record = await bridge.call("resume-get").catch(() => null);
+  if (record && Date.now() - record.at < RESUME_MAX_AGE_MS) resume = record;
+} else {
+  currentWindow = await chrome.windows.getCurrent();
+  adapter = createChromeAdapter(currentWindow.id);
+  const stored = (await chrome.storage.session.get("popout")).popout;
+  if (stored) {
+    if (stored.redock) {
+      resume = stored;
+      await chrome.storage.session.remove("popout");
+    } else {
+      const alive = stored.popoutWindowId
+        ? await chrome.windows.get(stored.popoutWindowId).then(() => true, () => false)
+        : true; // the pop-out is still starting up
+      if (alive) popped = stored;
+      else await chrome.storage.session.remove("popout");
+    }
   }
 }
 
 const peerId = (resume || popped)?.peerId || crypto.randomUUID();
-const session = createSession({ peerId, windowId: currentWindow.id });
+const session = createSession({ peerId, adapter });
 const { state } = session;
 
 let displayName = safeGet("telebeeName") || "";
@@ -99,6 +120,8 @@ function renderSyncStatus() {
 
 function render() {
   if (!popped) setView(state.joined ? "room" : "join");
+  if (mini && !state.joined) setMini(false);
+  if (overlayMode && state.joined && Date.now() - lastResumeSave > 5000) saveResume();
   $("#roomLabel").textContent = state.roomCode;
   renderStatus();
   renderRole();
@@ -170,6 +193,7 @@ function connectRoom() {
 
 function leaveRoom() {
   session.leave();
+  clearResume();
   $("#messages").innerHTML = "";
   setUnread(0);
   document.body.classList.remove("chat-hidden");
@@ -177,7 +201,43 @@ function leaveRoom() {
   render();
 }
 
+// Overlay mode: the "pop out" button shrinks the panel to a mini player in place.
+let mini = false;
+function setMini(next) {
+  mini = next;
+  document.body.classList.toggle("mini", mini);
+  const button = $("#popoutBtn");
+  const label = mini ? "Expand" : "Shrink to mini player";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  bridge?.call("layout", { mode: mini ? "mini" : "full" }).catch(() => {});
+  saveResume();
+}
+
+let lastResumeSave = 0;
+function saveResume() {
+  if (!bridge || !state.joined) return;
+  lastResumeSave = Date.now();
+  bridge.call("resume-set", {
+    value: {
+      roomCode: state.roomCode,
+      serverUrl: state.serverUrl,
+      name: state.name,
+      peerId,
+      layout: mini ? "mini" : "full",
+      at: Date.now()
+    }
+  }).catch(() => {});
+}
+
+function clearResume() {
+  if (!bridge) return;
+  bridge.call("resume-clear").catch(() => {});
+  if (mini) setMini(false);
+}
+
 async function popOut() {
+  if (overlayMode) return setMini(!mini);
   const { roomCode, serverUrl, name } = state;
   await chrome.storage.session.set({
     popout: { roomCode, serverUrl, name, peerId, windowId: currentWindow.id }
@@ -224,6 +284,7 @@ session.on((type, data) => {
   else if (type === "error") showJoinError(data);
   else if (type === "replaced") {
     showJoinError("This room was opened in another window.");
+    clearResume();
     render();
   } else if (type === "chat") {
     addChat(data.name, data.text, data.ts, false);
@@ -294,12 +355,16 @@ $("#chatForm").addEventListener("submit", event => {
   }
 });
 
+if (overlayMode) setInterval(saveResume, 10_000);
+
 if (popped) setView("popped");
 else setView("join");
 render();
 
-// The pop-out handed the call back: rejoin with the same identity.
+// The pop-out (or a page reload in overlay mode) handed the call back: rejoin
+// with the same identity.
 if (resume) {
+  if (overlayMode && resume.layout === "mini") setMini(true);
   els.roomInput.value = resume.roomCode;
   els.nameInput.value = resume.name || displayName;
   els.serverInput.value = resume.serverUrl;

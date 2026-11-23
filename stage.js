@@ -18,10 +18,18 @@ export function stageEls(root = document) {
   };
 }
 
+// Browsers (iOS especially) refuse to start sound without a tap. If that
+// happens, retry on the next tap anywhere in the panel.
+function play(video) {
+  video.play().catch(() => {
+    document.addEventListener("pointerdown", () => video.play().catch(() => {}), { once: true });
+  });
+}
+
 function bindStream(video, stream) {
   if (video.srcObject === stream) return;
   video.srcObject = stream;
-  if (stream) video.play().catch(() => {});
+  if (stream) play(video);
 }
 
 export function renderStage(state, els, { compact = false } = {}) {
