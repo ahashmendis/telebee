@@ -243,14 +243,36 @@ async function popOut() {
     popout: { roomCode, serverUrl, name, peerId, windowId: currentWindow.id }
   });
   // Open the pop-out first, then let go: it joins with our identity, so the
-  // partner sees the same person reconnecting rather than leaving.
-  await chrome.windows.create({
-    url: chrome.runtime.getURL("popout.html"),
-    type: "popup",
-    width: 360,
-    height: 280,
-    focused: true
-  });
+  // partner sees the same person reconnecting rather than leaving. We only close
+  // this panel once the pop-out says it is in the room; if it never does, stay.
+  let created;
+  try {
+    created = await chrome.windows.create({
+      url: chrome.runtime.getURL("popout.html"),
+      type: "popup",
+      width: 360,
+      height: 280,
+      focused: true
+    });
+  } catch (error) {
+    await chrome.storage.session.remove("popout");
+    addSystem(`The pop-out window could not open (${error.message}). You are still in the room here.`);
+    return;
+  }
+
+  const deadline = Date.now() + 8000;
+  let ready = false;
+  while (Date.now() < deadline && !ready) {
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const { popout } = await chrome.storage.session.get("popout");
+    ready = Boolean(popout?.ready);
+  }
+  if (!ready) {
+    try { await chrome.windows.remove(created.id); } catch {}
+    await chrome.storage.session.remove("popout");
+    addSystem("The pop-out window did not start in time. You are still in the room here.");
+    return;
+  }
   session.leave();
   window.close();
 }

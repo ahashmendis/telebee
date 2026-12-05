@@ -103,8 +103,21 @@ async function main() {
   });
   const render = () => renderStage(session.state, els, { compact: true });
 
+  // Tell the side panel we are in the room, so it can let go and close.
+  let announced = false;
+  async function announceReady() {
+    if (announced || !session.state.joined) return;
+    announced = true;
+    const current = (await chrome.storage.session.get("popout")).popout;
+    if (current) await chrome.storage.session.set({ popout: { ...current, ready: true } });
+    try { await chrome.windows.update(win.id, { focused: true, drawAttention: true }); } catch {}
+  }
+
   session.on((type, data) => {
-    if (type === "change") render();
+    if (type === "change") {
+      render();
+      void announceReady();
+    }
     if (type === "error") showNotice(data);
     if (type === "replaced") window.close();
   });
