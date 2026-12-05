@@ -64,6 +64,14 @@ Start the local signaling server:
 
 4. Open `https://koddo.to/`, click the Telebee extension, and open the side panel.
 
+The room runs in a hidden background page, so you can close the side panel and the
+call, sound and playback sync keep going. Shortcuts (change them at
+`brave://extensions/shortcuts`):
+
+- `Alt+Shift+T` shows or hides the side panel.
+- `Alt+Shift+M` shows or hides the small mini window. Its pin button turns it into an
+  always-on-top window that floats over other windows, full-screen apps included.
+
 5. Everyone in the room enters the same room code. Camera/microphone access is optional.
    Enter your name and a room code, then press **Join room** (pasting a 6-character code joins
    immediately). The second person automatically opens the host's current page and starts at the

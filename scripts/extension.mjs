@@ -5,7 +5,7 @@ import { deflateRawSync } from "node:zlib";
 
 export const EXTENSION_FILES = [
   "manifest.json", "background.js", "content.js", "overlay.js", "bridge.js",
-  "call.js", "session.js", "sync.js", "stage.js",
+  "call.js", "session.js", "sync.js", "stage.js", "engine.html", "engine.js", "engine-client.js",
   "sidepanel.html", "sidepanel.css", "sidepanel.js",
   "popout.html", "popout.css", "popout.js",
   "popup.html", "popup.css", "popup.js"

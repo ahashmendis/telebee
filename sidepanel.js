@@ -1,5 +1,5 @@
 import { createSession } from "./session.js";
-import { createChromeAdapter } from "./sync.js";
+import { connectEngine } from "./engine-client.js";
 import { createBridge, createBridgeAdapter } from "./bridge.js";
 import { stageEls, renderStage } from "./stage.js";
 
@@ -25,35 +25,27 @@ document.body.classList.toggle("overlay", overlayMode);
 const RESUME_MAX_AGE_MS = 30_000;
 let currentWindow = null;
 let bridge = null;
-let adapter;
-let resume = null; // pop-out (or a page reload) handed the call back to us
-let popped = null; // call is currently running in the pop-out
+let resume = null; // overlay mode: a page reload handed the call back to us
+let session;
 
 if (overlayMode) {
   bridge = createBridge();
-  adapter = createBridgeAdapter(bridge);
   const record = await bridge.call("resume-get").catch(() => null);
   if (record && Date.now() - record.at < RESUME_MAX_AGE_MS) resume = record;
+  session = createSession({
+    peerId: resume?.peerId || crypto.randomUUID(),
+    adapter: createBridgeAdapter(bridge)
+  });
 } else {
+  // The room lives in a hidden background page; this panel is just a view of it,
+  // so closing the panel never ends the call or the sync.
   currentWindow = await chrome.windows.getCurrent();
-  adapter = createChromeAdapter(currentWindow.id);
-  const stored = (await chrome.storage.session.get("popout")).popout;
-  if (stored) {
-    if (stored.redock) {
-      resume = stored;
-      await chrome.storage.session.remove("popout");
-    } else {
-      const alive = stored.popoutWindowId
-        ? await chrome.windows.get(stored.popoutWindowId).then(() => true, () => false)
-        : true; // the pop-out is still starting up
-      if (alive) popped = stored;
-      else await chrome.storage.session.remove("popout");
-    }
-  }
+  session = await connectEngine({ windowId: currentWindow.id });
+  chrome.runtime.onMessage.addListener(message => {
+    if (message?.type === "telebee-close-panel" && message.windowId === currentWindow.id) window.close();
+  });
 }
-
-const peerId = (resume || popped)?.peerId || crypto.randomUUID();
-const session = createSession({ peerId, adapter });
+const peerId = session.state.peerId;
 const { state } = session;
 
 let displayName = safeGet("telebeeName") || "";
@@ -70,7 +62,6 @@ function randomRoom() {
 function setView(view) {
   $("#joinView").hidden = view !== "join";
   $("#roomView").hidden = view !== "room";
-  $("#poppedView").hidden = view !== "popped";
 }
 
 function setConn(kind, text) {
@@ -119,7 +110,7 @@ function renderSyncStatus() {
 }
 
 function render() {
-  if (!popped) setView(state.joined ? "room" : "join");
+  setView(state.joined ? "room" : "join");
   if (mini && !state.joined) setMini(false);
   if (overlayMode && state.joined && Date.now() - lastResumeSave > 5000) saveResume();
   $("#roomLabel").textContent = state.roomCode;
@@ -188,11 +179,11 @@ function connectRoom() {
   safeSet("telebeeServerUrl", serverUrl);
   safeSet("telebeeName", displayName);
   showJoinError("");
-  session.join({ roomCode, serverUrl, name: displayName });
+  void session.join({ roomCode, serverUrl, name: displayName });
 }
 
 function leaveRoom() {
-  session.leave();
+  void session.leave();
   clearResume();
   $("#messages").innerHTML = "";
   setUnread(0);
@@ -238,58 +229,10 @@ function clearResume() {
 
 async function popOut() {
   if (overlayMode) return setMini(!mini);
-  const { roomCode, serverUrl, name } = state;
-  await chrome.storage.session.set({
-    popout: { roomCode, serverUrl, name, peerId, windowId: currentWindow.id }
-  });
-  // Open the pop-out first, then let go: it joins with our identity, so the
-  // partner sees the same person reconnecting rather than leaving. We only close
-  // this panel once the pop-out says it is in the room; if it never does, stay.
-  let created;
-  try {
-    created = await chrome.windows.create({
-      url: chrome.runtime.getURL("popout.html"),
-      type: "popup",
-      width: 360,
-      height: 280,
-      focused: true
-    });
-  } catch (error) {
-    await chrome.storage.session.remove("popout");
-    addSystem(`The pop-out window could not open (${error.message}). You are still in the room here.`);
-    return;
-  }
-
-  const deadline = Date.now() + 8000;
-  let ready = false;
-  while (Date.now() < deadline && !ready) {
-    await new Promise(resolve => setTimeout(resolve, 250));
-    const { popout } = await chrome.storage.session.get("popout");
-    ready = Boolean(popout?.ready);
-  }
-  if (!ready) {
-    try { await chrome.windows.remove(created.id); } catch {}
-    await chrome.storage.session.remove("popout");
-    addSystem("The pop-out window did not start in time. You are still in the room here.");
-    return;
-  }
-  session.leave();
+  // Open the mini window (or bring it forward), then hide this panel. The room
+  // keeps running in the background page, so nothing is dropped.
+  await chrome.runtime.sendMessage({ type: "telebee-show-mini" });
   window.close();
-}
-
-async function dockFromPopout() {
-  if (!popped) return;
-  if (popped.popoutWindowId) {
-    try { await chrome.windows.remove(popped.popoutWindowId); } catch {}
-  }
-  await chrome.storage.session.remove("popout");
-  const info = popped;
-  popped = null;
-  els.roomInput.value = info.roomCode;
-  els.nameInput.value = info.name || displayName;
-  els.serverInput.value = info.serverUrl;
-  session.join({ roomCode: info.roomCode, serverUrl: info.serverUrl, name: info.name });
-  render();
 }
 
 /* ---------- Wiring ---------- */
@@ -309,8 +252,11 @@ session.on((type, data) => {
     clearResume();
     render();
   } else if (type === "chat") {
-    addChat(data.name, data.text, data.ts, false);
-    if (document.body.classList.contains("chat-hidden")) setUnread(unread + 1);
+    addChat(data.name, data.text, data.ts, Boolean(data.mine));
+    if (!data.mine && document.body.classList.contains("chat-hidden")) setUnread(unread + 1);
+  } else if (type === "left") {
+    $("#messages").innerHTML = "";
+    setUnread(0);
   }
 });
 
@@ -318,7 +264,6 @@ $("#joinBtn").addEventListener("click", connectRoom);
 $("#genBtn").addEventListener("click", () => { els.roomInput.value = randomRoom(); });
 $("#leaveBtn").addEventListener("click", leaveRoom);
 $("#popoutBtn").addEventListener("click", () => void popOut());
-$("#dockBtn").addEventListener("click", () => void dockFromPopout());
 els.micBtn.addEventListener("click", () => session.toggleTrack("audio"));
 els.cameraBtn.addEventListener("click", () => session.toggleTrack("video"));
 $("#syncBtn").addEventListener("click", () => session.syncToMe());
@@ -370,7 +315,7 @@ $("#chatForm").addEventListener("submit", event => {
   const text = input.value.trim();
   if (!text) return;
   if (session.sendChat(text)) {
-    addChat(displayName || "You", text, Date.now(), true);
+    if (!session.ownChatEchoed) addChat(displayName || "You", text, Date.now(), true);
     input.value = "";
   } else {
     addSystem("Not connected. Message not sent.");
@@ -379,16 +324,26 @@ $("#chatForm").addEventListener("submit", event => {
 
 if (overlayMode) setInterval(saveResume, 10_000);
 
-if (popped) setView("popped");
-else setView("join");
+setView("join");
 render();
 
-// The pop-out (or a page reload in overlay mode) handed the call back: rejoin
-// with the same identity.
+// Opening the panel while a room is already running: show it as it is.
+if (!overlayMode && state.joined) {
+  els.roomInput.value = state.roomCode;
+  els.nameInput.value = state.name === "Guest" ? displayName : state.name;
+  els.serverInput.value = state.serverUrl;
+  for (const entry of session.log || []) {
+    if (entry.kind === "system") addSystem(entry.data);
+    else if (entry.kind === "chat") addChat(entry.data.name, entry.data.text, entry.data.ts, entry.data.mine);
+  }
+  void renderDevices();
+}
+
+// A page reload in overlay mode handed the call back: rejoin with the same identity.
 if (resume) {
   if (overlayMode && resume.layout === "mini") setMini(true);
   els.roomInput.value = resume.roomCode;
   els.nameInput.value = resume.name || displayName;
   els.serverInput.value = resume.serverUrl;
-  session.join({ roomCode: resume.roomCode, serverUrl: resume.serverUrl, name: resume.name });
+  void session.join({ roomCode: resume.roomCode, serverUrl: resume.serverUrl, name: resume.name });
 }

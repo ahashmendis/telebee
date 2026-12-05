@@ -1,9 +1,9 @@
-import { createSession } from "./session.js";
-import { createChromeAdapter } from "./sync.js";
+import { connectEngine } from "./engine-client.js";
 import { stageEls, renderStage } from "./stage.js";
 
-// The popout keeps the video in this shape. 16:9 by default; change both numbers
-// to use another ratio.
+// The mini window is a view of the room running in the hidden engine page. It
+// keeps the video in this shape. 16:9 by default; change both numbers to use
+// another ratio.
 const ASPECT = 16 / 9;
 const START_WIDTH = 320; // width of the video area, in CSS pixels
 const MIN_WIDTH = 240;
@@ -15,6 +15,7 @@ const notice = document.querySelector("#notice");
 const pinBtn = document.querySelector("#pinBtn");
 
 let pipWindow = null;
+let miniWindowId = null;
 
 function showNotice(text) {
   notice.textContent = text;
@@ -50,6 +51,8 @@ function keepAspect(windowId) {
 
 /* ---------- Always-on-top (Document Picture-in-Picture) ---------- */
 
+// A Picture-in-Picture window floats above every other window, full-screen
+// apps included. This window only steps aside (minimizes) while it is open.
 async function togglePip() {
   if (pipWindow) {
     pipWindow.close();
@@ -74,53 +77,34 @@ async function togglePip() {
   pipWindow.document.body.append(stage);
   document.body.dataset.pip = "on";
   pinBtn.setAttribute("aria-pressed", "true");
+  try { await chrome.windows.update(miniWindowId, { state: "minimized" }); } catch {}
 
   pipWindow.addEventListener("pagehide", () => {
     document.body.append(stage);
     delete document.body.dataset.pip;
     pinBtn.setAttribute("aria-pressed", "false");
     pipWindow = null;
+    void chrome.windows.update(miniWindowId, { state: "normal", focused: true }).catch(() => {});
   });
 }
 
 /* ---------- Main ---------- */
 
 async function main() {
-  const { popout } = await chrome.storage.session.get("popout");
-  if (!popout) {
-    showNotice("No active room. Open the Telebee side panel to start one.");
-    return;
-  }
-
   const win = await chrome.windows.getCurrent();
-  await chrome.storage.session.set({ popout: { ...popout, popoutWindowId: win.id, redock: false } });
+  miniWindowId = win.id;
   await fitWindow(win.id, { first: true });
   keepAspect(win.id);
 
-  const session = createSession({
-    peerId: popout.peerId,
-    adapter: createChromeAdapter(popout.windowId)
-  });
-  const render = () => renderStage(session.state, els, { compact: true });
+  const session = await connectEngine({ windowId: null });
+  const { state } = session;
+  const render = () => {
+    renderStage(state, els, { compact: true });
+    if (!state.joined) showNotice("No active room. Open the Telebee side panel to start one.");
+    else notice.hidden = true;
+  };
 
-  // Tell the side panel we are in the room, so it can let go and close.
-  let announced = false;
-  async function announceReady() {
-    if (announced || !session.state.joined) return;
-    announced = true;
-    const current = (await chrome.storage.session.get("popout")).popout;
-    if (current) await chrome.storage.session.set({ popout: { ...current, ready: true } });
-    try { await chrome.windows.update(win.id, { focused: true, drawAttention: true }); } catch {}
-  }
-
-  session.on((type, data) => {
-    if (type === "change") {
-      render();
-      void announceReady();
-    }
-    if (type === "error") showNotice(data);
-    if (type === "replaced") window.close();
-  });
+  session.on(type => { if (type === "change") render(); });
 
   els.micBtn.addEventListener("click", () => session.toggleTrack("audio"));
   els.cameraBtn.addEventListener("click", () => session.toggleTrack("video"));
@@ -131,30 +115,19 @@ async function main() {
   }
 
   document.querySelector("#dockBtn").addEventListener("click", async () => {
-    const current = (await chrome.storage.session.get("popout")).popout || popout;
-    await chrome.storage.session.set({ popout: { ...current, redock: true } });
     try {
       // Opening the side panel needs this click as its user gesture.
-      await chrome.sidePanel.open({ windowId: popout.windowId });
+      await chrome.sidePanel.open({ windowId: state.windowId });
     } catch {
       showNotice("Click the Telebee toolbar icon to bring the side panel back.");
       return;
     }
-    session.leave();
     window.close();
   });
 
-  window.addEventListener("pagehide", () => {
-    pipWindow?.close();
-    session.leave();
-  });
+  window.addEventListener("pagehide", () => { pipWindow?.close(); });
 
   render();
-  session.join({
-    roomCode: popout.roomCode,
-    serverUrl: popout.serverUrl,
-    name: popout.name
-  });
 }
 
 main();
