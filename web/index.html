@@ -133,6 +133,7 @@
           <input id="sourceUrl" type="url" inputmode="url" placeholder="Paste a link: YouTube, Vimeo, video file or any website" autocomplete="off" spellcheck="false">
           <button class="btn primary" type="submit">Load</button>
         </form>
+        <div id="recent" class="recent" aria-label="Recently watched"></div>
         <p id="sourceHint" class="hint"></p>
       </section>
     </div>
@@ -143,6 +144,7 @@
         <h2>Settings</h2>
         <label>Microphone <select id="micSelect"><option value="">Default microphone</option></select></label>
         <label>Camera <select id="cameraSelect"><option value="">Default camera</option></select></label>
+        <label>Start page <input id="settingsHome" autocomplete="off" spellcheck="false" placeholder="https://koddo.to"></label>
         <label>Server address <input id="settingsServer" autocomplete="off" spellcheck="false"></label>
         <p class="hint">A new server address applies the next time you join a room.</p>
         <button class="btn primary" value="close">Done</button>

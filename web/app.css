@@ -304,3 +304,14 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weig
 }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Start page + recently watched */
+.recent { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.recent:empty { display: none; }
+.recent button {
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--muted); font-size: 12px;
+}
+.recent button:hover { color: var(--text); background: var(--surface-2); }
+.recent .home-chip { color: var(--accent); }

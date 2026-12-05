@@ -1,6 +1,6 @@
 import { createSession } from "./session.js";
 import { stageEls, renderStage, bindStream } from "./stage.js";
-import { createWebPlayer } from "./player.js";
+import { createWebPlayer, detectSource } from "./player.js";
 
 const $ = selector => document.querySelector(selector);
 const config = window.TELEBEE_CONFIG || {};
@@ -40,6 +40,65 @@ let flashing = false;
 const player = createWebPlayer({ host: $("#content"), onChange: renderSource });
 const session = createSession({ peerId, adapter: player.adapter });
 const { state } = session;
+
+/* ---------- Start page and recently watched ---------- */
+
+const DEFAULT_HOME = "https://koddo.to";
+const RECENT_MAX = 12;
+let homeUrl = safeGet(localStorage, "telebeeHome") || DEFAULT_HOME;
+
+function readRecent() {
+  try {
+    const list = JSON.parse(safeGet(localStorage, "telebeeRecent") || "[]");
+    return Array.isArray(list) ? list.filter(item => item && typeof item.url === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function recentLabel(url) {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, "");
+    const path = (parsed.pathname + parsed.search).replace(/\/$/, "");
+    return path && path !== "/" ? `${host}${path}` : host;
+  } catch {
+    return url;
+  }
+}
+
+function rememberRecent(url) {
+  const sameAsHome = (() => { try { return new URL(url).href === new URL(homeUrl).href; } catch { return false; } })();
+  if (!sameAsHome) {
+    const list = [{ url, at: Date.now() }, ...readRecent().filter(item => item.url !== url)].slice(0, RECENT_MAX);
+    safeSet(localStorage, "telebeeRecent", JSON.stringify(list));
+  }
+  renderRecent();
+}
+
+function renderRecent() {
+  const box = $("#recent");
+  box.replaceChildren();
+  const add = (label, url, className) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.title = url;
+    if (className) button.className = className;
+    button.addEventListener("click", () => openSource(url));
+    box.append(button);
+  };
+  add(`⌂ ${recentLabel(homeUrl)}`, homeUrl, "home-chip");
+  for (const item of readRecent()) add(recentLabel(item.url), item.url);
+}
+
+async function openSource(value) {
+  const source = await player.load(value);
+  if (source) {
+    render();
+    void session.syncToMe(); // tell the room what we are watching
+  }
+}
 
 /* ---------- Home ---------- */
 
@@ -95,6 +154,10 @@ function enterRoom(code) {
   $("#settingsServer").value = serverUrl;
   session.join({ roomCode: code, serverUrl, name: displayName || "Guest" });
   render();
+
+  // Open the start page straight away; a partner's current page replaces it on join.
+  renderRecent();
+  void player.load(homeUrl).then(() => render());
 }
 
 $("#createBtn").addEventListener("click", () => enterRoom(randomRoom()));
@@ -172,6 +235,7 @@ function renderSource(source) {
     return;
   }
   if ($("#sourceUrl").value !== source.url) $("#sourceUrl").value = source.url;
+  rememberRecent(source.url);
 
   if (source.kind === "frame") {
     sync.title = "Start together: 3-2-1 countdown";
@@ -213,12 +277,22 @@ $("#cameraSelect").addEventListener("change", event => {
 });
 
 $("#settingsBtn").addEventListener("click", () => {
+  $("#settingsHome").value = homeUrl === DEFAULT_HOME ? "" : homeUrl;
   void renderDevices();
   $("#settings").showModal();
   resetIdle();
 });
 $("#settings").addEventListener("close", () => {
   resetIdle();
+  const home = $("#settingsHome").value.trim();
+  const homeSource = home ? detectSource(home) : null;
+  const newHome = homeSource ? homeSource.url : DEFAULT_HOME;
+  if (newHome !== homeUrl) {
+    homeUrl = newHome;
+    if (newHome === DEFAULT_HOME) localStorage.removeItem("telebeeHome");
+    else safeSet(localStorage, "telebeeHome", newHome);
+    renderRecent();
+  }
   const server = checkedServer($("#settingsServer").value);
   if (server.url && server.url !== serverUrl) {
     serverUrl = server.url;
@@ -233,11 +307,7 @@ $("#sourceForm").addEventListener("submit", async event => {
   event.preventDefault();
   const value = $("#sourceUrl").value.trim();
   if (!value) return;
-  const source = await player.load(value);
-  if (source) {
-    render();
-    void session.syncToMe(); // tell the room what we are watching
-  }
+  await openSource(value);
 });
 
 $("#syncBtn").addEventListener("click", () => {
