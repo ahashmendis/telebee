@@ -6,3 +6,12 @@ services:
     buildCommand: npm ci && npm run build:web
     startCommand: node server.js
     healthCheckPath: /health
+    envVars:
+      - key: HYPERBEAM_API_KEY
+        sync: false
+      - key: TURN_URLS
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false

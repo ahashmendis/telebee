@@ -1,6 +1,7 @@
 import { createSession } from "./session.js";
 import { stageEls, renderStage, bindStream } from "./stage.js";
 import { createWebPlayer, detectSource } from "./player.js";
+import { cloudEnabled, startCloudBrowser } from "./cloud.js";
 
 const $ = selector => document.querySelector(selector);
 const config = window.TELEBEE_CONFIG || {};
@@ -155,9 +156,50 @@ function enterRoom(code) {
   session.join({ roomCode: code, serverUrl, name: displayName || "Guest" });
   render();
 
-  // Open the start page straight away; a partner's current page replaces it on join.
   renderRecent();
+  void openStage(code);
+}
+
+/* ---------- The stage: shared cloud browser if the server has one, else a page ---------- */
+
+let cloud = { status: "idle", handle: null };
+
+async function openStage(code) {
+  cloud = { status: "checking", handle: null, code };
+  if (await cloudEnabled(serverUrl)) {
+    cloud.status = "waiting"; // starts once we are connected to the room
+    maybeStartCloud();
+    return;
+  }
+  cloud.status = "off";
+  // Open the start page straight away; a partner's current page replaces it on join.
   void player.load(homeUrl).then(() => render());
+}
+
+function maybeStartCloud() {
+  if (cloud.status !== "waiting") return;
+  if (state.connection !== "open") return; // the server only trusts people already in the room
+  cloud.status = "starting";
+  const host = $("#cloud");
+  host.hidden = false;
+  $("#roomView").classList.add("cloud-mode");
+  wrap.dataset.hasContent = "true";
+  flash("Starting the shared browser…", 20000);
+  startCloudBrowser({
+    host, serverUrl, room: cloud.code, peerId,
+    onDisconnect: reason => flash(reason === "kick" ? "The shared browser was closed." : "The shared browser disconnected.")
+  }).then(handle => {
+    cloud.handle = handle;
+    cloud.status = "on";
+    flashing = false;
+    render();
+  }).catch(error => {
+    cloud.status = "failed";
+    host.hidden = true;
+    $("#roomView").classList.remove("cloud-mode");
+    flash(`${error.message} Opening the start page instead.`);
+    void player.load(homeUrl).then(() => render());
+  });
 }
 
 $("#createBtn").addEventListener("click", () => enterRoom(randomRoom()));
@@ -202,6 +244,7 @@ function flash(text, ms = 6000) {
 
 function render() {
   if ($("#roomView").hidden) return;
+  maybeStartCloud();
   renderStatus();
   renderStage(state, els, { compact: true });
 

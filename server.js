@@ -10,15 +10,107 @@ const MAX_PAYLOAD = 64 * 1024;
 const PING_INTERVAL_MS = 30_000;
 const EMPTY_ROOM_GRACE_MS = 60_000;
 
+// Shared cloud browser (Hyperbeam). Off unless HYPERBEAM_API_KEY is set.
+const HB_KEY = process.env.HYPERBEAM_API_KEY || "";
+const HB_API = (process.env.HYPERBEAM_API_URL || "https://engine.hyperbeam.com/v0").replace(/\/$/, "");
+const HB_MAX_SESSIONS = Number(process.env.HYPERBEAM_MAX_SESSIONS || 2);
+const HB_START_URL = process.env.HYPERBEAM_START_URL || "https://koddo.to";
+const HB_ABSOLUTE_SECONDS = 6 * 60 * 60; // safety net: no session outlives six hours
+const HB_OFFLINE_SECONDS = 120; // everyone left: stop paying after two minutes
+
 const app = express();
+app.use(express.json({ limit: "2kb" }));
 const server = createServer(app);
 const wss = new WebSocketServer({ server, maxPayload: MAX_PAYLOAD });
 
-// code -> { peers: Map<peerId, socket>, hostId, state: { url?, playback? }, cleanup }
+// code -> { peers: Map<peerId, socket>, hostId, state: { url?, playback? }, cleanup, browser? }
 const rooms = new Map();
 
 app.get("/health", (_request, response) => {
   response.json({ ok: true, rooms: rooms.size });
+});
+
+function cleanRoomCode(value) {
+  return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+}
+
+function liveBrowserCount() {
+  let count = 0;
+  for (const room of rooms.values()) if (room.browser) count += 1;
+  return count;
+}
+
+async function startBrowser(code) {
+  const response = await fetch(`${HB_API}/vm`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${HB_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      start_url: HB_START_URL,
+      tag: `telebee-${code}`,
+      region: process.env.HYPERBEAM_REGION || "NA",
+      width: 1280,
+      height: 720,
+      fps: 30,
+      timeout: { absolute: HB_ABSOLUTE_SECONDS, offline: HB_OFFLINE_SECONDS, warning: 60 }
+    }),
+    signal: AbortSignal.timeout(20_000)
+  });
+  if (!response.ok) throw new Error(`Hyperbeam answered ${response.status}`);
+  const data = await response.json();
+  if (!data.session_id || !isHttpUrl(data.embed_url)) throw new Error("Hyperbeam sent an unexpected answer");
+  return { sessionId: data.session_id, embedUrl: data.embed_url };
+}
+
+function endBrowser(room) {
+  const browser = room.browser;
+  room.browser = null;
+  if (browser?.sessionId) deleteSession(browser.sessionId);
+}
+
+function deleteSession(sessionId) {
+  fetch(`${HB_API}/vm/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${HB_KEY}` },
+    signal: AbortSignal.timeout(10_000)
+  }).catch(() => {});
+}
+
+app.get("/api/browser", (_request, response) => {
+  response.json({ enabled: Boolean(HB_KEY) });
+});
+
+// One shared browser per room. Only someone connected to the room can ask for it,
+// and the API key and admin token never leave the server.
+app.post("/api/browser", async (request, response) => {
+  if (!HB_KEY) return response.status(404).json({ error: "The shared browser is not set up on this server." });
+  const code = cleanRoomCode(request.body?.room);
+  const peerId = typeof request.body?.peerId === "string" ? request.body.peerId : "";
+  const room = rooms.get(code);
+  if (!room || !room.peers.has(peerId)) {
+    return response.status(403).json({ error: "Join the room first." });
+  }
+  try {
+    if (!room.browser) {
+      if (liveBrowserCount() >= HB_MAX_SESSIONS) {
+        return response.status(429).json({ error: "Too many shared browsers are running. Try again in a few minutes." });
+      }
+      // Both people ask at once; only one session may be created.
+      room.browser = { pending: startBrowser(code) };
+      room.browser.pending.then(
+        info => {
+          if (room.browser) Object.assign(room.browser, info, { pending: null });
+          else deleteSession(info.sessionId); // the room closed while it was starting
+        },
+        () => { room.browser = null; }
+      );
+    }
+    const browser = room.browser;
+    const info = browser.pending ? await browser.pending : browser;
+    response.json({ embedUrl: info.embedUrl });
+  } catch (error) {
+    console.error("Shared browser failed:", error.message);
+    response.status(502).json({ error: "Could not start the shared browser." });
+  }
 });
 
 // The web app (built by `npm run build:web`). Serving it from here means one
@@ -94,7 +186,10 @@ function pickHost(room, preferred = null) {
 function scheduleCleanup(code, room) {
   clearTimeout(room.cleanup);
   room.cleanup = setTimeout(() => {
-    if (room.peers.size === 0) rooms.delete(code);
+    if (room.peers.size === 0) {
+      endBrowser(room);
+      rooms.delete(code);
+    }
   }, EMPTY_ROOM_GRACE_MS);
   room.cleanup.unref?.();
 }

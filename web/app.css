@@ -315,3 +315,10 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weig
 }
 .recent button:hover { color: var(--text); background: var(--surface-2); }
 .recent .home-chip { color: var(--accent); }
+
+/* Shared cloud browser */
+.cloud { position: absolute; inset: 0; background: #000; }
+.cloud[hidden] { display: none; }
+.room.cloud-mode .sourcebar, .room.cloud-mode #syncBtn { display: none; }
+.room.cloud-mode .hot { display: none !important; }
+.room.cloud-mode .empty { display: none; }
