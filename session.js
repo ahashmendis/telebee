@@ -99,26 +99,23 @@ export function createSession({ peerId, adapter }) {
       emit("system", "Camera and microphone are not available in this browser context.");
       return false;
     }
+    // Join with the microphone only, switched off. The camera is not opened at
+    // all until the user turns it on, so its light stays off.
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
     } catch (error) {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        emit("system", "Camera unavailable. Joined with microphone only.");
-      } catch {
-        emit("system", error.name === "NotAllowedError"
-          ? "Camera and microphone permission was denied. You can still watch and chat."
-          : error.message);
-        state.mediaDenied = true;
-        changed();
-        return false;
-      }
+      emit("system", error.name === "NotAllowedError"
+        ? "Microphone permission was denied. You can still watch and chat."
+        : error.message);
+      state.mediaDenied = true;
+      changed();
+      return false;
     }
     state.mediaDenied = false;
+    stream.getTracks().forEach(track => { track.enabled = false; });
     state.localStream = stream;
     call.setLocalTrack("audio", stream.getAudioTracks()[0] || null);
     call.setLocalTrack("video", stream.getVideoTracks()[0] || null);
@@ -135,13 +132,32 @@ export function createSession({ peerId, adapter }) {
   }
 
   async function toggleTrack(kind) {
-    if (!state.localStream) {
-      await enableMedia();
+    if (kind === "video") {
+      const camera = state.localStream?.getVideoTracks()[0];
+      if (!camera) {
+        await replaceMediaTrack("video", cameraDeviceId); // turn the camera on
+        return;
+      }
+      // Turning it off releases the camera completely, so its light goes out.
+      camera.stop();
+      state.localStream.removeTrack(camera);
+      call.setLocalTrack("video", null);
+      sendMediaState();
+      changed();
+      emit("devices");
       return;
     }
-    const track = kind === "audio"
-      ? state.localStream.getAudioTracks()[0]
-      : state.localStream.getVideoTracks()[0];
+    if (!state.localStream) {
+      // Retry after a failure (e.g. permission): the click means "turn it on".
+      if (await enableMedia()) {
+        const first = state.localStream.getAudioTracks()[0];
+        if (first) first.enabled = true;
+        sendMediaState();
+        changed();
+      }
+      return;
+    }
+    const track = state.localStream.getAudioTracks()[0];
     if (!track) {
       await replaceMediaTrack(kind, "");
       return;
