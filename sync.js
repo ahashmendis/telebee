@@ -110,9 +110,10 @@ export function createSync({ send, isHost, onStatus, adapter }) {
   // actually ended up on (after redirects) so we don't echo it back as a "new" page.
   async function openUrl(url) {
     if (!isHttpUrl(url)) return;
+    // No tab (or nothing loaded yet) also means "go there"; adapters that can't
+    // navigate simply do nothing.
     const tab = await adapter.getTab();
-    if (!tab) return;
-    if (tab.url !== url) {
+    if (tab?.url !== url) {
       navigating = true;
       try {
         await adapter.navigate(url);

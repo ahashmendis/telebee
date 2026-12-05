@@ -7,7 +7,9 @@
     "server": "node server.js",
     "setup": "node setup.js",
     "start": "node setup.js",
-    "start-public": "node setup.js --ngrok"
+    "start-public": "node setup.js --ngrok",
+    "build:web": "node scripts/build-web.mjs",
+    "web": "node scripts/build-web.mjs && node server.js"
   },
   "dependencies": {
     "dotenv": "^17.2.3",

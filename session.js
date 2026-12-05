@@ -23,7 +23,10 @@ export function createSession({ peerId, adapter }) {
     localStream: null,
     remoteStream: null,
     mediaDenied: false,
-    syncState: null
+    syncState: null,
+    screenSharing: false, // we are sharing our screen
+    partnerSharing: false, // partner is sharing theirs
+    screenStream: null // the partner's screen, when they share
   };
 
   const listeners = new Set();
@@ -56,6 +59,18 @@ export function createSession({ peerId, adapter }) {
       changed();
     }
   });
+
+  // Screen share rides on its own connection so it never disturbs the camera
+  // call. The sharer always offers; the viewer answers.
+  const screenCall = createCall({
+    send: message => send({ ...message, channel: "screen" }),
+    onRemoteStream: stream => {
+      state.screenStream = stream;
+      changed();
+    },
+    onState: () => {}
+  });
+  let screenLocal = null;
 
   const sync = createSync({
     send,
@@ -185,6 +200,59 @@ export function createSession({ peerId, adapter }) {
     };
   }
 
+  /* ---------- Screen share ---------- */
+
+  function beginScreenCall() {
+    if (!screenLocal || !state.partner) return;
+    send({ type: "screen-start" });
+    screenCall.start(state.partner.id, { initiator: true });
+    screenCall.setLocalTrack("video", screenLocal.getVideoTracks()[0] || null);
+    screenCall.setLocalTrack("audio", screenLocal.getAudioTracks()[0] || null);
+  }
+
+  async function startScreenShare() {
+    if (screenLocal) return;
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      emit("system", "Screen sharing isn't supported on this device.");
+      return;
+    }
+    try {
+      screenLocal = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 30 } },
+        audio: true
+      });
+    } catch {
+      return; // cancelled
+    }
+    const video = screenLocal.getVideoTracks()[0];
+    if (video) {
+      video.contentHint = "motion";
+      video.addEventListener("ended", () => stopScreenShare());
+    }
+    state.screenSharing = true;
+    if (!screenLocal.getAudioTracks().length) {
+      emit("system", "Sharing without sound. In Chrome, pick a browser tab and tick “Share tab audio”.");
+    }
+    changed();
+    if (state.partner) beginScreenCall();
+    else emit("system", "Screen share will start when your partner joins.");
+  }
+
+  function stopScreenShare() {
+    if (!screenLocal) return;
+    screenLocal.getTracks().forEach(track => track.stop());
+    screenLocal = null;
+    state.screenSharing = false;
+    screenCall.stop();
+    send({ type: "screen-stop" });
+    changed();
+  }
+
+  function startCountdown() {
+    send({ type: "countdown" });
+    emit("countdown", { name: "You" });
+  }
+
   /* ---------- Room connection ---------- */
 
   function join({ roomCode, serverUrl, name }) {
@@ -252,6 +320,7 @@ export function createSession({ peerId, adapter }) {
     socket = null;
     ws?.close();
     call.stop();
+    screenCall.stop();
     sync.stop();
   }
 
@@ -265,6 +334,7 @@ export function createSession({ peerId, adapter }) {
         state.joined = true;
         state.connection = "open";
         call.setIceServers(message.iceServers);
+        screenCall.setIceServers(message.iceServers);
         sync.start();
         emit("system", state.partner
           ? `Joined room ${state.roomCode} with ${state.partner.name}`
@@ -284,6 +354,7 @@ export function createSession({ peerId, adapter }) {
         emit("system", `${state.partner.name} joined`);
         call.start(state.partner.id, { initiator: true });
         sendMediaState();
+        beginScreenCall();
         changed();
         break;
       case "peer-left":
@@ -292,15 +363,31 @@ export function createSession({ peerId, adapter }) {
         state.partner = null;
         state.hostId = message.hostId;
         state.callState = "idle";
+        state.partnerSharing = false;
         call.stop();
+        screenCall.stop();
         changed();
+        break;
+      case "screen-start":
+        state.partnerSharing = true;
+        if (state.partner) screenCall.start(state.partner.id, { initiator: false });
+        changed();
+        break;
+      case "screen-stop":
+        state.partnerSharing = false;
+        screenCall.stop();
+        changed();
+        break;
+      case "countdown":
+        emit("countdown", { name: state.partner?.name || "Your partner" });
         break;
       case "host-changed":
         state.hostId = message.hostId;
         changed();
         break;
       case "signal":
-        await call.handleSignal(message.from, message.signal);
+        if (message.channel === "screen") await screenCall.handleSignal(message.from, message.signal);
+        else await call.handleSignal(message.from, message.signal);
         break;
       case "chat":
         emit("chat", {
@@ -347,10 +434,13 @@ export function createSession({ peerId, adapter }) {
     state.callState = "idle";
     state.connection = "idle";
     state.syncState = null;
+    state.partnerSharing = false;
+    state.screenStream = null;
     changed();
   }
 
   function leave() {
+    stopScreenShare();
     stopConnection();
     stopMedia();
     resetRoom();
@@ -388,6 +478,9 @@ export function createSession({ peerId, adapter }) {
     replaceMediaTrack,
     listDevices,
     sendChat,
-    syncToMe
+    syncToMe,
+    startScreenShare,
+    stopScreenShare,
+    startCountdown
   };
 }

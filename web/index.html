@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0a0e1a">
+    <title>Telebee: watch together</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23facc15' d='M12 1l9 5v12l-9 5-9-5V6z'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/app.css">
+  </head>
+  <body>
+    <!-- Home: create or join -->
+    <main id="homeView" class="home">
+      <div class="card">
+        <div class="brand"><span class="logo" aria-hidden="true"></span>Telebee</div>
+        <h1 id="homeTitle">Watch together</h1>
+        <p id="homeLead" class="lead">Open a video together, keep it in sync, and talk face to face. Works on phones, tablets and computers.</p>
+
+        <label>Your name
+          <input id="displayName" maxlength="24" placeholder="What should we call you?" autocomplete="nickname">
+        </label>
+
+        <div id="createBlock" class="stack">
+          <button id="createBtn" class="btn primary" type="button">Start a new room</button>
+          <div class="or"><span>or join a room</span></div>
+          <div class="row">
+            <input id="joinCode" maxlength="12" placeholder="ROOM CODE" autocomplete="off" spellcheck="false" autocapitalize="characters">
+            <button id="joinCodeBtn" class="btn" type="button">Join</button>
+          </div>
+        </div>
+
+        <div id="inviteBlock" class="stack" hidden>
+          <button id="joinInviteBtn" class="btn primary" type="button">Join room</button>
+        </div>
+
+        <p id="homeError" class="error" role="alert" hidden></p>
+
+        <details class="advanced">
+          <summary>Server settings</summary>
+          <label>Server address
+            <input id="serverUrl" placeholder="wss://your-server.example" autocomplete="off" spellcheck="false">
+          </label>
+        </details>
+      </div>
+    </main>
+
+    <!-- Room -->
+    <div id="roomView" class="room" hidden>
+      <header class="top">
+        <div class="brand"><span class="logo" aria-hidden="true"></span><span class="brandname">Telebee</span></div>
+        <div class="top-right">
+          <span id="roomLabel" class="code"></span>
+          <button id="inviteBtn" class="chip" type="button">Invite</button>
+          <span id="conn" class="pill" data-state="idle"><i></i><span id="status">Connecting…</span></span>
+          <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Everything inside #wrap stays visible in full screen -->
+      <section id="wrap" class="wrap">
+        <div id="content" class="content"></div>
+        <video id="screenVideo" class="screen" autoplay playsinline hidden></video>
+
+        <div id="empty" class="empty">
+          <p class="big">Nothing playing yet</p>
+          <p>Paste a link below: a YouTube or Vimeo video, a video file, or any website.</p>
+        </div>
+        <div id="notice" class="notice" hidden></div>
+
+        <!-- Partner video + your self-view -->
+        <div id="bubble" class="bubble" aria-label="Video call">
+          <video id="remoteVideo" autoplay playsinline></video>
+          <div id="remoteEmpty" class="placeholder">
+            <div id="remoteAvatar" class="avatar">?</div>
+            <p id="remoteText">Waiting for someone to join…</p>
+          </div>
+          <span id="remoteName" class="nametag" hidden></span>
+          <span id="remoteMuted" class="badge" hidden>Muted</span>
+          <div id="self" class="self">
+            <video id="localVideo" autoplay playsinline muted></video>
+            <div class="selfoff">You</div>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div id="bar" class="bar">
+          <button id="micBtn" class="ctl" type="button" aria-pressed="false" aria-label="Microphone" title="Microphone">
+            <svg class="on" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <svg class="off" viewBox="0 0 24 24"><path d="M3 3l18 18M9 9v2a3 3 0 0 0 5 2.2M15 9.3V6a3 3 0 0 0-5.6-1.5M5 11a7 7 0 0 0 11.2 5.6M19 11a7 7 0 0 1-.6 2.8M12 18v3"/></svg>
+          </button>
+          <button id="cameraBtn" class="ctl" type="button" aria-pressed="false" aria-label="Camera" title="Camera">
+            <svg class="on" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>
+            <svg class="off" viewBox="0 0 24 24"><path d="M3 3l18 18M16 11V8a2 2 0 0 0-2-2H8M5 6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-1M16 10l5-3v10"/></svg>
+          </button>
+          <button id="syncBtn" class="ctl accent" type="button" aria-label="Sync" title="Sync everyone to me">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4"/></svg>
+          </button>
+          <button id="shareBtn" class="ctl" type="button" aria-pressed="false" aria-label="Share screen" title="Share your screen" hidden>
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v6"/></svg>
+          </button>
+          <button id="chatBtn" class="ctl" type="button" aria-label="Chat" title="Chat">
+            <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.7 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+            <span id="unread" class="count" hidden>0</span>
+          </button>
+          <button id="fsBtn" class="ctl" type="button" aria-label="Full screen" title="Full screen">
+            <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          </button>
+          <button id="leaveBtn" class="ctl danger" type="button" aria-label="Leave room" title="Leave room">
+            <svg viewBox="0 0 24 24"><path d="M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 17l-5-5 5-5M5 12h12"/></svg>
+          </button>
+        </div>
+
+        <aside id="chat" class="chat" hidden>
+          <div class="chat-head"><strong>Chat</strong><button id="chatClose" class="icon-btn" type="button" aria-label="Close chat">✕</button></div>
+          <div id="messages" aria-live="polite"></div>
+          <form id="chatForm" autocomplete="off">
+            <input id="chatInput" placeholder="Message…" maxlength="2000" autocomplete="off">
+            <button class="btn primary" type="submit">Send</button>
+          </form>
+        </aside>
+
+        <div id="hot" class="hot" aria-hidden="true"></div>
+        <div id="countdown" class="countdown" hidden></div>
+      </section>
+
+      <section class="sourcebar">
+        <form id="sourceForm" class="source">
+          <input id="sourceUrl" type="url" inputmode="url" placeholder="Paste a link: YouTube, Vimeo, video file or any website" autocomplete="off" spellcheck="false">
+          <button class="btn primary" type="submit">Load</button>
+        </form>
+        <p id="sourceHint" class="hint"></p>
+      </section>
+    </div>
+
+    <!-- Settings -->
+    <dialog id="settings" class="settings">
+      <form method="dialog">
+        <h2>Settings</h2>
+        <label>Microphone <select id="micSelect"><option value="">Default microphone</option></select></label>
+        <label>Camera <select id="cameraSelect"><option value="">Default camera</option></select></label>
+        <label>Server address <input id="settingsServer" autocomplete="off" spellcheck="false"></label>
+        <p class="hint">A new server address applies the next time you join a room.</p>
+        <button class="btn primary" value="close">Done</button>
+      </form>
+    </dialog>
+
+    <script src="/config.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

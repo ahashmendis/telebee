@@ -92,6 +92,45 @@ Limits to expect on iOS:
 - Native full-screen video hides the panel. Use the site's page-fullscreen mode if it has one.
 - Camera and microphone may ask for permission again on each page load.
 
+## Website (phone, iPad, anything with a browser)
+
+Telebee also runs as a plain website: no extension needed. Someone opens
+`https://your-site/r/ROOMCODE`, taps **Join room**, and lands in the same session.
+
+- Paste a link in the bar under the video. **YouTube, Vimeo and direct video files
+  (.mp4, .webm, .m3u8)** stay in sync: play, pause, skip and speed.
+- **Any other website** (koddo.to and similar) is shown inside the page, but browsers
+  don't let one site control another site's player, so it cannot sync automatically.
+  Use the sync button for a shared 3-2-1 countdown and press play together. If a site
+  refuses to load inside another page, or you need exact sync, one person on a desktop
+  can press **Share screen** (tick "Share tab audio" in Chrome) and the other watches
+  that stream on any device.
+- **Full screen** keeps your partner's video bubble (drag it anywhere), mic, camera,
+  sync, chat and screen-share buttons on top of the movie. The buttons fade after a
+  few seconds; tap the bottom edge to bring them back. On iPhone, which only allows
+  full screen for a video itself, the page fills the screen instead.
+- Use the site's own full-screen button on the stage, not the video player's, or the
+  bubble and buttons will be hidden behind it.
+
+Run it locally (the same server serves the site and the call signaling):
+
+```bash
+npm run web          # builds web-dist/ and starts server.js on port 3001
+```
+
+Host it, either way:
+
+1. **One server for everything (simplest).** Deploy this repo to Render, Fly or Railway
+   (the Dockerfile and `render.yaml` already build the site). Your site is at the
+   server's `https://` address.
+2. **Site on Vercel, server elsewhere.** Vercel can't keep WebSocket connections open, so
+   keep `server.js` on Render/Fly/Railway and put the site on Vercel: import this repo,
+   leave the preset as "Other" (`vercel.json` sets the build), and add the environment
+   variable `TELEBEE_SERVER_URL=wss://your-server.example`.
+
+Camera, microphone and screen sharing need `https://` (or `localhost`), and the server
+address must start with `wss://` on an https site.
+
 ## Notes
 
 - For internet use, deploy `server.js` to a host with a public `https://` domain and set the

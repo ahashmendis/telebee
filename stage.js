@@ -26,7 +26,7 @@ function play(video) {
   });
 }
 
-function bindStream(video, stream) {
+export function bindStream(video, stream) {
   if (video.srcObject === stream) return;
   video.srcObject = stream;
   if (stream) play(video);

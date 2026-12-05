@@ -2,6 +2,8 @@ import "dotenv/config";
 import express from "express";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const MAX_PEERS = Number(process.env.TELEBEE_MAX_PEERS || 2);
 const MAX_PAYLOAD = 64 * 1024;
@@ -18,6 +20,16 @@ const rooms = new Map();
 app.get("/health", (_request, response) => {
   response.json({ ok: true, rooms: rooms.size });
 });
+
+// The web app (built by `npm run build:web`). Serving it from here means one
+// address gives you both the site and the signaling server.
+const webDist = fileURLToPath(new URL("./web-dist", import.meta.url));
+if (existsSync(webDist)) {
+  app.use(express.static(webDist));
+  app.get("/r/:code", (_request, response) => {
+    response.sendFile("index.html", { root: webDist });
+  });
+}
 
 function iceServers() {
   const servers = [{ urls: "stun:stun.l.google.com:19302" }];
@@ -153,7 +165,8 @@ function handleMessage(socket, message) {
     case "signal": {
       const target = room.peers.get(message.to);
       if (target && message.signal && typeof message.signal === "object") {
-        send(target, { type: "signal", from, signal: message.signal });
+        const channel = typeof message.channel === "string" ? message.channel.slice(0, 16) : undefined;
+        send(target, { type: "signal", from, signal: message.signal, ...(channel && { channel }) });
       }
       break;
     }
@@ -186,6 +199,11 @@ function handleMessage(socket, message) {
       }, socket);
       break;
     }
+    case "countdown":
+    case "screen-start":
+    case "screen-stop":
+      broadcast(room, { type: message.type, from }, socket);
+      break;
     case "take-control": {
       room.hostId = from;
       broadcast(room, { type: "host-changed", hostId: from });
