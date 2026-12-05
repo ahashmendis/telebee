@@ -47,7 +47,7 @@ async function startBrowser(code) {
     body: JSON.stringify({
       start_url: HB_START_URL,
       tag: `telebee-${code}`,
-      region: process.env.HYPERBEAM_REGION || "NA",
+      region: process.env.HYPERBEAM_REGION || "AS",
       width: 1280,
       height: 720,
       fps: 30,
