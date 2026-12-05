@@ -15,6 +15,13 @@ const HB_KEY = process.env.HYPERBEAM_API_KEY || "";
 const HB_API = (process.env.HYPERBEAM_API_URL || "https://engine.hyperbeam.com/v0").replace(/\/$/, "");
 const HB_MAX_SESSIONS = Number(process.env.HYPERBEAM_MAX_SESSIONS || 2);
 const HB_START_URL = process.env.HYPERBEAM_START_URL || "https://koddo.to";
+// Picture settings. More pixels, frames or "sharp" look better but need a faster connection.
+const HB_WIDTH = Math.min(1920, Math.max(640, Number(process.env.HYPERBEAM_WIDTH || 1920)));
+const HB_HEIGHT = Math.min(1080, Math.max(360, Number(process.env.HYPERBEAM_HEIGHT || 1080)));
+const HB_FPS = Math.min(60, Math.max(24, Number(process.env.HYPERBEAM_FPS || 30)));
+const HB_QUALITY = ["sharp", "smooth", "blocky"].includes(process.env.HYPERBEAM_QUALITY)
+  ? process.env.HYPERBEAM_QUALITY
+  : "smooth";
 const HB_ABSOLUTE_SECONDS = 6 * 60 * 60; // safety net: no session outlives six hours
 const HB_OFFLINE_SECONDS = 120; // everyone left: stop paying after two minutes
 
@@ -48,9 +55,10 @@ async function startBrowser(code) {
       start_url: HB_START_URL,
       tag: `telebee-${code}`,
       region: process.env.HYPERBEAM_REGION || "AS",
-      width: 1280,
-      height: 720,
-      fps: 30,
+      width: HB_WIDTH,
+      height: HB_HEIGHT,
+      fps: HB_FPS,
+      quality: { mode: HB_QUALITY },
       timeout: { absolute: HB_ABSOLUTE_SECONDS, offline: HB_OFFLINE_SECONDS, warning: 60 }
     }),
     signal: AbortSignal.timeout(20_000)
