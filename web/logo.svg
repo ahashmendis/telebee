@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" stroke="#facc15" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+  <rect width="512" height="512" rx="112" fill="#0a0e1a" stroke="none"/>
+
+  <!-- her: long hair falling past the shoulder -->
+  <path d="M272 206 C236 136 132 168 146 292 C150 352 120 404 96 462 Q136 486 182 462 C192 420 204 380 192 338 L266 330 Z" fill="#facc15" stroke="none"/>
+  <ellipse cx="210" cy="294" rx="58" ry="74" transform="rotate(-6 210 294)" fill="#0a0e1a" stroke-width="9"/>
+  <path d="M206 222 C196 238 180 244 166 244" stroke="#0a0e1a" stroke-width="8"/>
+  <path d="M186 292 q10 -9 20 0 M234 288 q10 -9 20 0" stroke-width="8"/>
+  <path d="M192 330 Q216 350 242 328" stroke-width="8"/>
+
+  <!-- her neckline and shoulders -->
+  <path d="M70 478 Q120 416 196 402 M240 390 Q264 402 274 424"/>
+  <path d="M196 402 Q218 438 240 390" stroke-width="9"/>
+
+  <!-- him: curly hair, beard, big smile (on top, so cheeks overlap) -->
+  <ellipse cx="324" cy="246" rx="68" ry="82" transform="rotate(7 324 246)" fill="#0a0e1a" stroke-width="9"/>
+  <path d="M258 236 C246 178 278 146 306 156 C322 126 364 134 370 166 C398 168 398 214 386 238 C362 204 300 198 258 236 Z" fill="#facc15" stroke-width="6"/>
+  <path d="M260 268 C264 342 296 360 328 360 C364 360 390 330 388 268 C382 300 362 318 328 318 C296 318 270 300 260 268 Z" fill="#facc15" stroke-width="6"/>
+  <path d="M292 322 Q326 366 366 320 Q328 340 292 322 Z" fill="#0a0e1a" stroke="#0a0e1a" stroke-width="6"/>
+  <path d="M300 250 q10 -9 20 0 M348 248 q10 -9 20 0" stroke-width="8"/>
+
+  <!-- his collar and shoulders -->
+  <path d="M298 360 L284 396 L324 376 L376 394 L362 352"/>
+  <path d="M262 430 Q280 404 284 396 M376 394 Q440 404 468 478"/>
+</svg>

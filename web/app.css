@@ -54,7 +54,9 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weig
 .btn.primary:hover { filter: brightness(1.08); }
 
 .brand { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 18px; font-weight: 800; }
-.logo { width: 18px; height: 20px; background: var(--accent); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.logo { width: 30px; height: 30px; border-radius: 8px; object-fit: contain; }
+.home-brand { font-size: 22px; gap: 12px; }
+.home-brand .logo { width: 44px; height: 44px; border-radius: 11px; }
 
 /* ---------- Home ---------- */
 .home { min-height: 100%; display: grid; place-items: center; padding: 20px 16px; }
