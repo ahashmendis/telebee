@@ -7,6 +7,7 @@
 // (it then connects back to the same address).
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { EXTENSION_FILES } from "./extension.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,6 +19,8 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "web"), out, { recursive: true });
 for (const file of shared) cpSync(join(root, file), join(out, file));
+// The extension, so the server can hand it out as a zip.
+for (const file of EXTENSION_FILES) cpSync(join(root, file), join(out, "extension", file));
 
 const serverUrl = (process.env.TELEBEE_SERVER_URL || "").trim().replace(/\/$/, "");
 if (serverUrl && !/^wss?:\/\//i.test(serverUrl)) {

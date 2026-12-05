@@ -4,6 +4,8 @@ import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { EXTENSION_FILES, makeZip, withServer } from "./scripts/extension.mjs";
 
 const MAX_PEERS = Number(process.env.TELEBEE_MAX_PEERS || 2);
 const MAX_PAYLOAD = 64 * 1024;
@@ -124,6 +126,24 @@ app.post("/api/browser", async (request, response) => {
 // The web app (built by `npm run build:web`). Serving it from here means one
 // address gives you both the site and the signaling server.
 const webDist = fileURLToPath(new URL("./web-dist", import.meta.url));
+
+// The extension as a zip, already pointed at this server.
+const extensionZips = new Map();
+app.get("/telebee-extension.zip", (request, response) => {
+  const dir = fileURLToPath(new URL("./web-dist/extension/", import.meta.url));
+  if (!existsSync(dir)) return response.status(404).send("The extension is not packaged on this server.");
+  const secure = request.secure || request.headers["x-forwarded-proto"] === "https";
+  const serverUrl = `${secure ? "wss" : "ws"}://${request.headers.host}`;
+  if (!extensionZips.has(serverUrl)) {
+    const files = EXTENSION_FILES.map(name => ({ name, data: readFileSync(dir + name) }));
+    extensionZips.set(serverUrl, makeZip(withServer(files, serverUrl)));
+  }
+  response
+    .type("application/zip")
+    .set("Content-Disposition", 'attachment; filename="telebee-extension.zip"')
+    .send(extensionZips.get(serverUrl));
+});
+
 if (existsSync(webDist)) {
   app.use(express.static(webDist));
   app.get("/r/:code", (_request, response) => {
