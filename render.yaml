@@ -2,6 +2,7 @@ services:
   - type: web
     name: telebee-server
     runtime: node
+    plan: free
     buildCommand: npm ci && npm run build:web
     startCommand: node server.js
     healthCheckPath: /health
