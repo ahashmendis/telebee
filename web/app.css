@@ -230,10 +230,18 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weig
 #shareBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .count { position: absolute; top: -3px; right: -3px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
 
-/* In full screen the controls fade out. Embedded players swallow touches, so this
-   strip catches a tap at the bottom edge to bring them back. */
-.hot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: none; height: 90px; }
-.wrap.idle .hot { display: block; }
+/* The controls fade out after a few seconds, like YouTube. Embedded players swallow
+   mouse and touch events, so while hidden a transparent layer catches the next
+   move or tap and brings them back (that first tap does not reach the player). */
+.hot { position: absolute; inset: 0; z-index: 4; display: none; }
+.wrap.idle .hot { display: block; cursor: none; }
+.wrap.idle { cursor: none; }
+
+/* "Hide bars": only the video and its floating buttons remain. */
+.room.immersive .top,
+.room.immersive .sourcebar { display: none; }
+.room.immersive .wrap,
+.room.immersive .wrap:not(:fullscreen):not(.pseudo) { flex: 1; aspect-ratio: auto; }
 
 /* Chat: a sheet that stays inside the full-screen stage */
 .chat {

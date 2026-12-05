@@ -165,6 +165,7 @@ function renderSource(source) {
   hint.replaceChildren();
   const sync = $("#syncBtn");
   wrap.dataset.hasContent = String(Boolean(source) || Boolean(state.screenStream));
+  resetIdle();
 
   if (!source) {
     sync.title = "Start together (3-2-1)";
@@ -214,8 +215,10 @@ $("#cameraSelect").addEventListener("change", event => {
 $("#settingsBtn").addEventListener("click", () => {
   void renderDevices();
   $("#settings").showModal();
+  resetIdle();
 });
 $("#settings").addEventListener("close", () => {
+  resetIdle();
   const server = checkedServer($("#settingsServer").value);
   if (server.url && server.url !== serverUrl) {
     serverUrl = server.url;
@@ -377,12 +380,17 @@ function nativeFullscreenElement() {
 }
 const isFullscreen = () => nativeFullscreenElement() === wrap || wrap.classList.contains("pseudo");
 
+// Controls stay visible while there is nothing to watch, while chat is open and
+// while a dialog is open; otherwise they fade after a few seconds of no activity.
+const IDLE_MS = 3500;
+function shouldAutoHide() {
+  return wrap.dataset.hasContent === "true" && $("#chat").hidden && !$("#settings").open;
+}
+
 function resetIdle() {
   wrap.classList.remove("idle");
   clearTimeout(idleTimer);
-  if (isFullscreen() && $("#chat").hidden) {
-    idleTimer = setTimeout(() => wrap.classList.add("idle"), 3500);
-  }
+  if (shouldAutoHide()) idleTimer = setTimeout(() => wrap.classList.add("idle"), IDLE_MS);
 }
 
 function updateFullscreen() {
@@ -419,7 +427,19 @@ document.addEventListener("webkitfullscreenchange", updateFullscreen);
 for (const name of ["pointermove", "pointerdown", "touchstart", "keydown"]) {
   wrap.addEventListener(name, resetIdle, { passive: true });
 }
-$("#hot").addEventListener("pointerdown", resetIdle);
+for (const name of ["pointermove", "pointerdown", "touchstart"]) {
+  $("#hot").addEventListener(name, resetIdle, { passive: true });
+}
+
+// Hide / show the top and bottom bars.
+$("#barsBtn").addEventListener("click", () => {
+  const immersive = $("#roomView").classList.toggle("immersive");
+  $("#barsBtn").setAttribute("aria-pressed", String(immersive));
+  const label = immersive ? "Show top and bottom bars" : "Hide top and bottom bars";
+  $("#barsBtn").title = label;
+  $("#barsBtn").setAttribute("aria-label", label);
+  resetIdle();
+});
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && wrap.classList.contains("pseudo")) toggleFullscreen();
 });
