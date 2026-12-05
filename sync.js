@@ -95,8 +95,6 @@ export function createChromeAdapter(windowId) {
 }
 
 export function createSync({ send, isHost, onStatus, adapter }) {
-  let applying = false;
-  let applyTimer = null;
   let navigating = false;
   let lastSharedUrl = "";
   let urlTimer = null;
@@ -127,15 +125,12 @@ export function createSync({ send, isHost, onStatus, adapter }) {
 
   async function applyRemote(playback, kind = "event") {
     if (!playback || playback.found === false) return;
-    clearTimeout(applyTimer);
-    applying = true;
     await adapter.setPlayback({
       action: playback.paused ? "pause" : "play",
       time: playback.time,
       rate: playback.rate,
       kind
     });
-    applyTimer = setTimeout(() => { applying = false; }, 1200);
   }
 
   async function applyRoomState(state) {
@@ -146,7 +141,7 @@ export function createSync({ send, isHost, onStatus, adapter }) {
 
   // Called with a playback state from the page's video.
   function handleLocalPlayback(state) {
-    if (applying || !state?.found) return;
+    if (!state?.found) return;
     // Only the host sends periodic corrections; either side can send user actions.
     if (state.kind === "heartbeat" && !isHost()) return;
     send({ type: "playback", state });

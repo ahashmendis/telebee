@@ -340,7 +340,8 @@ export function createWebPlayer({ host, onChange }) {
       if (!entry) return;
       await entry.ready;
       if (current !== entry || !entry.controller) return;
-      ignoreUntil = Date.now() + IGNORE_AFTER_APPLY_MS;
+      // Routine heartbeat corrections must not swallow the user's next action.
+      if (payload.kind !== "heartbeat") ignoreUntil = Date.now() + IGNORE_AFTER_APPLY_MS;
       entry.controller.apply(payload);
     },
     async navigate(url) {

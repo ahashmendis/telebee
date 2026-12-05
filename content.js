@@ -1,10 +1,13 @@
 let lastVideo = null;
-let ignoreLocalUpdatesUntil = 0;
+// What we last applied from the partner: events that merely confirm it are echoes
+// and are not sent back, but a different action (the user pausing) always is.
+let lastApplied = null;
 let eventTimer = null;
 let scanTimer = null;
 
 const HEARTBEAT_MS = 5000;
-const IGNORE_AFTER_APPLY_MS = 1500;
+const ECHO_WINDOW_MS = 4000;
+const ECHO_TIME_TOLERANCE = 1.5;
 const isTop = window.top === window;
 
 // Shared with overlay.js (same isolated world, top frame only). The overlay
@@ -90,10 +93,23 @@ function scheduleEventBroadcast() {
   eventTimer = setTimeout(() => broadcastPlayback("event"), 150);
 }
 
+function isEcho(current) {
+  const applied = lastApplied;
+  if (!applied || Date.now() > applied.until) return false;
+  if (current.paused !== applied.paused) return false; // the user did something else
+  if (Number.isFinite(applied.time)) {
+    const elapsed = applied.paused ? 0 : ((Date.now() - applied.at) / 1000) * (applied.rate || 1);
+    if (Math.abs(current.time - (applied.time + elapsed)) > ECHO_TIME_TOLERANCE) return false;
+  }
+  return true;
+}
+
 function broadcastPlayback(kind) {
-  if (Date.now() < ignoreLocalUpdatesUntil) return;
   const current = state();
   if (!current.found) return;
+  if (isEcho(current)) return;
+  // A genuine user action: whatever we applied before no longer describes the video.
+  if (kind === "event") lastApplied = null;
   if (kind === "heartbeat" && current.paused) return;
   deliverState({ ...current, kind });
 }
@@ -106,7 +122,20 @@ function seekThreshold(message) {
 }
 
 function applyToVideo(video, message) {
-  ignoreLocalUpdatesUntil = Date.now() + IGNORE_AFTER_APPLY_MS;
+  // A heartbeat only nudges the time of a video that is already playing. If we
+  // are paused (the user just paused and the heartbeat was already in flight),
+  // it must not start playback again.
+  if (message.kind === "heartbeat" && video.paused) return;
+
+  // Remember what we are about to apply so its echo events can be told apart
+  // from the user's own next play / pause / seek.
+  lastApplied = {
+    at: Date.now(),
+    until: Date.now() + ECHO_WINDOW_MS,
+    paused: message.action ? message.action === "pause" : video.paused,
+    time: typeof message.time === "number" ? message.time : NaN,
+    rate: typeof message.rate === "number" ? message.rate : video.playbackRate
+  };
 
   if (typeof message.time === "number" && Number.isFinite(message.time)) {
     if (Math.abs(video.currentTime - message.time) > seekThreshold(message)) {
